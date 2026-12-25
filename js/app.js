@@ -1,29 +1,27 @@
 /* Application shell: sidebar, top bar, menus. */
 import { html, $, $$, prefs, initials } from './utils.js';
-import { isDemo } from './api.js';
+import { sb, isRegistered } from './api.js';
 import { load, onSync, lastSync } from './store.js';
 import * as store from './store.js';
 import { paintIcons, set, icon } from './ui.js';
 import { startRouter, refresh } from './router.js';
-import { applyTheme, logout } from './auth.js';
+import { applyTheme, logout, signIn } from './auth.js';
 import { overview } from './dashboard.js';
 import { attendancePage } from './attendance.js';
 import { timetablePage } from './timetable.js';
 import { profilePage } from './profile.js';
-import { datasetPage } from './dataset.js';
 import { requestsPage } from './requests.js';
-import { notificationsPage, refreshBadge, drawDropdown, handleNoteClick } from './notifications.js';
+import { notificationsPage, refreshBadge } from './notifications.js';
 import { reportsPage } from './reports.js';
 import { settingsPage } from './settings.js';
 import { fmtStamp } from './calendar.js';
 
-const NAV = [['overview', 'Overview', 'layout-dashboard'], ['attendance', 'My Attendance', 'calendar-check'], ['timetable', 'My Timetable', 'calendar-days'],
-  ['profile', 'My Profile', 'user-round'], ['dataset', 'Face Dataset', 'scan-face'], ['requests', 'Requests & Support', 'life-buoy'],
-  ['notifications', 'Notifications', 'bell'], ['settings', 'Settings', 'settings']];
+const NAV = [['overview', 'Home', 'house'], ['attendance', 'My Attendance', 'calendar-check'], ['timetable', 'My Timetable', 'calendar-days'],
+  ['requests', 'Requests & Support', 'life-buoy']];
 const ROUTES = {
-  overview: { title: 'Overview', render: overview }, attendance: { title: 'My Attendance', render: attendancePage },
+  overview: { title: 'Home', render: overview }, attendance: { title: 'My Attendance', render: attendancePage },
   reports: { title: 'Reports', parent: 'attendance', render: reportsPage }, timetable: { title: 'My Timetable', render: timetablePage },
-  profile: { title: 'My Profile', render: profilePage }, dataset: { title: 'Face Dataset', render: datasetPage },
+  profile: { title: 'My Profile', render: profilePage }, dataset: { title: 'My Profile', render: profilePage },
   requests: { title: 'Requests & Support', render: requestsPage }, notifications: { title: 'Notifications', render: notificationsPage },
   settings: { title: 'Settings', render: settingsPage }
 };
@@ -32,17 +30,24 @@ const shell = $('#shell');
 const sidebar = $('#sidebar');
 const mobile = matchMedia('(max-width: 900px)');
 
-set($('#nav'), html`${NAV.map(([id, label, ic]) => html`<li><a href="#/${id}" data-nav="${id}" data-tooltip="${label}">${icon(ic)}<span class="label">${label}</span>${id === 'notifications' ? html`<span class="count" data-unread hidden></span>` : ''}</a></li>`)}`);
+set($('#nav'), html`${NAV.map(([id, label, ic]) => html`<li><a href="#/${id}" data-nav="${id}" data-tooltip="${label}">${icon(ic)}<span class="label">${label}</span></a></li>`)}`);
 
-/* Sidebar collapse (desktop/tablet) and drawer (mobile) */
-function setCollapsed(on, save = true) {
-  shell.classList.toggle('collapsed', on);
-  const b = $('#collapse-btn');
-  b.setAttribute('aria-expanded', !on);
-  b.setAttribute('aria-label', on ? 'Expand sidebar' : 'Collapse sidebar');
-  set(b, html`${icon(on ? 'panel-left-open' : 'panel-left-close')}<span class="label">Collapse</span>`);
-  if (save) prefs.set('sidebar', on ? 'collapsed' : 'open');
+/* Desktop: icons only, opening on hover or keyboard focus, unless pinned. Mobile: drawer. */
+let pinned = prefs.get('pinned', 'false') === 'true';
+let peek = false;
+set($('#pin-btn'), html`${icon('pin')}<span class="label"></span>`);
+function drawSidebar() {
+  shell.classList.toggle('pinned', pinned);
+  shell.classList.toggle('collapsed', !pinned && !peek);
 }
+function setPinned(on) {
+  pinned = on;
+  const b = $('#pin-btn'), label = on ? 'Unpin sidebar' : 'Pin sidebar';
+  b.setAttribute('aria-pressed', on);
+  b.querySelector('.label').textContent = label; // only the text changes, so hover tracking is not lost
+  drawSidebar();
+}
+const setPeek = on => { peek = on; drawSidebar(); };
 function setDrawer(open) {
   shell.classList.toggle('drawer-open', open);
   $('#menu-btn').setAttribute('aria-expanded', open);
@@ -50,41 +55,35 @@ function setDrawer(open) {
   $('#content').inert = mobile.matches && open;
   if (open) $('#nav a').focus();
 }
-$('#collapse-btn').addEventListener('click', () => setCollapsed(!shell.classList.contains('collapsed')));
+$('#pin-btn').addEventListener('click', () => { setPinned(!pinned); prefs.set('pinned', pinned); });
+sidebar.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') setPeek(true); });
+sidebar.addEventListener('pointerleave', () => setPeek(false));
+sidebar.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) setPeek(true); });
+sidebar.addEventListener('focusout', e => { if (!sidebar.contains(e.relatedTarget)) setPeek(false); });
 $('#menu-btn').addEventListener('click', () => setDrawer(true));
 $('#scrim').addEventListener('click', () => { setDrawer(false); $('#menu-btn').focus(); });
 $('#nav').addEventListener('click', () => { if (mobile.matches) setDrawer(false); });
 mobile.addEventListener('change', () => setDrawer(false));
-setCollapsed(prefs.get('sidebar', matchMedia('(max-width: 1100px)').matches ? 'collapsed' : 'open') === 'collapsed', false);
+setPinned(pinned);
 setDrawer(false);
 
-/* Top bar menus */
-const menus = [['#bell', '#bell-pop'], ['#avatar-btn', '#user-pop']];
-function closeMenus(except) {
-  menus.forEach(([b, p]) => { if (p !== except) { $(p).hidden = true; $(b).setAttribute('aria-expanded', 'false'); } });
+function toggleMenu(open) {
+  $('#profile-menu').hidden = !open;
+  $('#profile-btn').setAttribute('aria-expanded', open);
 }
-menus.forEach(([b, p]) => $(b).addEventListener('click', async () => {
-  const open = $(p).hidden;
-  closeMenus(p);
-  $(p).hidden = !open;
-  $(b).setAttribute('aria-expanded', open);
-  if (open && p === '#bell-pop') await drawDropdown($(p));
-}));
-$('#bell-pop').addEventListener('click', e => handleNoteClick(e, () => drawDropdown($('#bell-pop'))));
 document.addEventListener('click', e => {
-  if (!e.target.closest('.menu-wrap') && e.target.isConnected) closeMenus();
-  if (e.target.closest('.popover a')) closeMenus();
-  if (e.target.closest('[data-logout-shell]')) { closeMenus(); logout(); }
+  if (e.target.closest('#profile-btn')) toggleMenu($('#profile-menu').hidden);
+  else if (!e.target.closest('#profile-menu') || e.target.closest('a, button')) toggleMenu(false);
+  if (e.target.closest('[data-logout-shell]')) logout();
   document.querySelectorAll('details.filter[open]').forEach(d => { if (e.target.isConnected && !d.contains(e.target)) d.open = false; });
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-  const open = menus.find(([, p]) => !$(p).hidden);
-  if (open) { closeMenus(); $(open[0]).focus(); }
+  if (!$('#profile-menu').hidden) { toggleMenu(false); $('#profile-btn').focus(); }
+  if (peek) setPeek(false);
   if (shell.classList.contains('drawer-open')) { setDrawer(false); $('#menu-btn').focus(); }
 });
 
-$('#theme-btn').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 $('#refresh-btn').addEventListener('click', () => refresh().then(refreshBadge));
 $('#skip').addEventListener('click', e => { e.preventDefault(); $('#main').focus(); });
 onSync(() => { $('#synced').textContent = `Synced ${fmtStamp(store.lastSync)}`; });
@@ -96,25 +95,50 @@ window.addEventListener('online', () => { $('#offline').hidden = true; });
 async function fillIdentity() {
   try {
     const me = await load('me');
-    $('#term').textContent = `AY ${me.academicYear} · Semester ${me.semester}`;
-    $('#avatar-btn .avatar').textContent = initials(me.fullName);
+    $('#avatar').textContent = initials(me.fullName);
     $('#who').textContent = me.fullName;
+    set($('#context'), html`${[me.yearOfStudy, me.department, `Division ${me.division}`, `Batch ${me.practicalBatch}`].map(v => html`<li>${v}</li>`)}`);
   } catch { /* the page view reports the error */ }
 }
 
-$('#demo-flag').hidden = !isDemo;
 $('#institution').textContent = window.VISIONAUTH_CONFIG.institution;
-$('#version').textContent = `Version ${window.VISIONAUTH_CONFIG.appVersion}`;
 applyTheme();
 
-startRouter(ROUTES, (name, route) => {
-  const active = route?.parent || name;
-  $$('[data-nav]').forEach(a => a.dataset.nav === active ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const title = route?.title || 'Not found';
-  $('#crumb').textContent = route?.parent ? `${ROUTES[route.parent].title} / ${title}` : title;
-  document.title = `${title} · VisionAuth Student Portal`;
-  closeMenus();
-  fillIdentity();
-  refreshBadge();
-  paintIcons();
-});
+/* Nothing is shown until the visitor is a signed-in, fully registered student. */
+async function allowed() {
+  const cfg = window.VISIONAUTH_CONFIG;
+  if (cfg.demoMode) return true;
+  const { data } = await sb.auth.getUser(); // checked with the server
+  if (!data.user) return signIn();
+  if (data.user.app_metadata?.role === 'faculty') return location.replace(cfg.facultyDashboardUrl);
+  if (!await isRegistered()) return location.replace(cfg.datasetCaptureUrl);
+  return true;
+}
+sb?.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') signIn(); });
+try {
+  if (await allowed()) {
+    shell.hidden = false;
+    $('#sample-flag').hidden = !window.VISIONAUTH_CONFIG.demoMode;
+    startRouter(ROUTES, (name, route) => {
+      const active = route?.parent || name;
+      $$('[data-nav]').forEach(a => a.dataset.nav === active ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+      const title = route?.title || 'Not found';
+      $('#crumb').textContent = title;
+      document.title = `${title} · VisionAuth Student Portal`;
+      fillIdentity();
+      refreshBadge();
+      paintIcons();
+    });
+  }
+} catch (error) {
+  console.error(error);
+  const box = document.createElement('div');
+  box.style.padding = '24px';
+  box.innerHTML = `<h2>Could not check your account</h2><p></p>
+    <button class="btn btn-primary" data-retry>Try again</button> <button class="btn" data-out>Sign out</button>`;
+  box.querySelector('p').textContent = error.message;
+  box.querySelector('[data-retry]').onclick = () => location.reload();
+  box.querySelector('[data-out]').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); signIn(); };
+  shell.hidden = true;
+  document.body.append(box);
+}

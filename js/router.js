@@ -18,7 +18,9 @@ const ERRORS = {
   offline: ['wifi-off', 'Network unavailable', 'retry'], timeout: ['timer-off', 'Request timed out', 'retry'],
   unauthorized: ['lock', 'Session expired', 'signin'], forbidden: ['shield-x', 'Access denied', 'home'],
   maintenance: ['wrench', 'Under maintenance', 'retry'], server: ['server-crash', 'Server error', 'retry'],
-  ratelimit: ['hourglass', 'Please slow down', 'retry'], config: ['settings', 'Configuration problem', 'retry']
+  ratelimit: ['hourglass', 'Please slow down', 'retry'], config: ['settings', 'Configuration problem', 'retry'],
+  nobackend: ['database', 'No data yet', 'home'], unregistered: ['user-plus', 'Registration incomplete', 'register'],
+  unverified: ['mail', 'Email not verified', 'register']
 };
 
 async function show(moveFocus) {
@@ -34,7 +36,7 @@ async function show(moveFocus) {
   el.className = 'page';
   main.replaceChildren(el);
   onRoute(name, route);
-  if (!route) return set(el, empty('map-pin-off', 'Page not found', 'That page does not exist.', html`<a class="btn btn-primary" href="#/overview">Go to Overview</a>`));
+  if (!route) return set(el, empty('map-pin-off', 'Page not found', 'That page does not exist.', html`<a class="btn btn-primary" href="#/overview">Go to Home</a>`));
   set(el, skeleton());
   const alive = () => mine === token;
   try {
@@ -45,14 +47,13 @@ async function show(moveFocus) {
     console.warn('Page failed to load:', e.message);
     const [ic, title, action] = ERRORS[e.kind] || ['alert-octagon', 'Something went wrong', 'retry'];
     const button = action === 'signin' ? html`<button class="btn btn-primary" data-act="signin">Sign in again</button>`
-      : action === 'home' ? html`<a class="btn" href="#/overview">Go to Overview</a>`
+      : action === 'register' ? html`<a class="btn btn-primary" href="${window.VISIONAUTH_CONFIG.datasetCaptureUrl}">Go to registration</a>`
+      : action === 'home' ? html`<a class="btn" href="#/overview">Go to Home</a>`
       : html`<button class="btn btn-primary" data-act="retry">Try again</button>`;
     set(el, empty(ic, title, e.kind ? e.message : 'The page could not be displayed.', button));
     el.addEventListener('click', async ev => {
       const act = ev.target.closest('[data-act]')?.dataset.act;
       if (!act) return;
-      // In demo mode, "recovering" resets the simulated failure.
-      if (window.VISIONAUTH_CONFIG.mode === 'demo') (await import('./mock-server.js')).demo.scenario = 'normal';
       invalidate();
       if (act === 'signin') location.assign(window.VISIONAUTH_CONFIG.loginUrl);
       else { show(true); toast('Retrying…', 'info'); }

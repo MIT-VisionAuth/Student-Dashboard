@@ -1,118 +1,94 @@
-/* Centralised API service. Demo and production share the same request and error handling. */
+/* All Supabase access. Row Level Security limits every query to the signed-in student. */
+import { sample } from './sample.js';
 const cfg = window.VISIONAUTH_CONFIG;
-export const isDemo = cfg.mode === 'demo';
+// Demo mode never contacts Supabase.
+export const sb = cfg.demoMode ? null : window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
 
 export class ApiError extends Error {
-  constructor(kind, message, status = 0, data = null) { super(message); this.kind = kind; this.status = status; this.data = data; }
+  constructor(kind, message) { super(message); this.kind = kind; }
 }
-
-const MESSAGES = {
-  offline: 'You appear to be offline, or the server cannot be reached.',
-  timeout: 'The server took too long to respond.',
-  unauthorized: 'Your session has expired. Please sign in again.',
-  forbidden: 'You do not have access to this record.',
-  maintenance: 'VisionAuth is under scheduled maintenance.',
-  ratelimit: 'Too many attempts. Please wait a moment and try again.',
-  server: 'Something went wrong on the server.',
-  client: 'The request could not be completed.',
-  config: 'The portal is not configured correctly.'
+const missing = async () => { throw new ApiError('nobackend', 'No data yet. The backend for this section is not connected.'); };
+const check = ({ data, error }, what = 'Your record') => {
+  if (error) throw new ApiError('server', `${what}: ${error.message}${error.code ? ` (${error.code})` : ''}`);
+  return data;
 };
-const kindFor = s => s === 401 ? 'unauthorized' : s === 403 ? 'forbidden' : s === 503 ? 'maintenance' : s === 429 ? 'ratelimit' : s >= 500 ? 'server' : 'client';
 
-const cookie = name => document.cookie.split('; ').find(c => c.startsWith(`${name}=`))?.split('=')[1];
-
-async function transport(method, path, { query, body }) {
-  if (cfg.mode === 'demo') {
-    const { handle } = await import('./mock-server.js');
-    return handle(method, path, query || {}, body);
-  }
-  if (cfg.mode !== 'production') throw new ApiError('config', 'config.js: mode must be "demo" or "production".');
-  if (!cfg.apiBaseUrl) throw new ApiError('config', 'config.js: apiBaseUrl is not set.');
-
-  const url = new URL(cfg.apiBaseUrl.replace(/\/$/, '') + path);
-  Object.entries(query || {}).forEach(([k, v]) => v != null && url.searchParams.set(k, v));
-  const headers = { Accept: 'application/json' };
-  const isForm = body instanceof FormData;
-  if (body && !isForm) headers['Content-Type'] = 'application/json';
-  if (method !== 'GET' && cfg.csrfCookieName) {
-    const token = cookie(cfg.csrfCookieName);
-    if (token) headers[cfg.csrfHeaderName] = decodeURIComponent(token);
-  }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), cfg.timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method, headers, signal: ctrl.signal, cache: 'no-store',
-      credentials: 'include', // HttpOnly session cookie; no tokens are stored by this app
-      body: body ? (isForm ? body : JSON.stringify(body)) : undefined
-    });
-    const data = res.status === 204 ? null : await res.json().catch(() => undefined);
-    if (res.ok && data === undefined) throw new ApiError('server', MESSAGES.server, res.status);
-    return { status: res.status, data };
-  } catch (e) {
-    if (e instanceof ApiError) throw e;
-    throw e.name === 'AbortError' ? new ApiError('timeout', MESSAGES.timeout) : new ApiError('offline', MESSAGES.offline);
-  } finally { clearTimeout(timer); }
+async function user() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw new ApiError('unauthorized', 'Your session has expired. Please sign in again.');
+  return data.session.user;
 }
 
-export async function request(method, path, opts = {}) {
-  const attempts = method === 'GET' ? 3 : 1; // only safe requests are retried
-  for (let i = 1; ; i++) {
-    try {
-      const { status, data } = await transport(method, path, opts);
-      if (status >= 200 && status < 300) return data;
-      const kind = kindFor(status);
-      throw new ApiError(kind, (kind === 'client' && data?.message) || MESSAGES[kind], status, data);
-    } catch (e) {
-      const transient = e.kind === 'offline' || e.kind === 'timeout' || [502, 504].includes(e.status);
-      if (i >= attempts || !transient) throw e;
-      await new Promise(r => setTimeout(r, 400 * i));
-    }
-  }
+async function student() {
+  const u = await user();
+  const row = check(await sb.from('students').select('*').eq('prn', u.email.split('@')[0]).maybeSingle());
+  if (!row) throw new ApiError('unregistered', 'Complete your registration to use the dashboard.');
+  return row;
 }
 
-const ep = cfg.endpoints;
-export const api = {
-  me: () => request('GET', ep.me),
-  updateMe: patch => request('PATCH', ep.me, { body: patch }),
-  preferences: () => request('GET', ep.preferences),
-  savePreferences: p => request('PATCH', ep.preferences, { body: p }),
-  subjects: () => request('GET', ep.subjects),
-  /** Follows cursor pagination until all session records are retrieved. */
-  async sessions() {
-    const items = [];
-    let cursor;
-    for (let page = 0; page < 100; page++) {
-      const r = await request('GET', ep.sessions, { query: { cursor } });
-      items.push(...r.items);
-      cursor = r.nextCursor;
-      if (!cursor) return items;
+async function me() {
+  const s = await student();
+  if (check(await sb.rpc('is_email_verified')) !== true) throw new ApiError('unverified', 'Verify your college email on the registration page first.');
+  const dept = check(await sb.from('departments').select('dept_name, dept_slug').eq('dept_code', s.dept_code).maybeSingle());
+  const now = new Date(), start = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  return {
+    prn: s.prn, fullName: s.full_name, firstName: s.full_name.split(' ')[0], email: s.college_email, mobile: s.mobile_no || '—',
+    department: dept?.dept_name || s.dept_code, academicBatch: s.ay_batch, yearOfStudy: s.year_of_study,
+    academicYear: `${start}–${String(start + 1).slice(2)}`, division: s.division, practicalBatch: s.batch,
+    datasetStatus: s.dataset_status,
+    personal: {
+      dob: s.date_of_birth || '', secondaryEmail: s.secondary_email || '', fatherName: s.father_name || '',
+      fatherMobile: s.father_mobile_no || '', motherName: s.mother_name || '', motherMobile: s.mother_mobile_no || ''
     }
-    throw new ApiError('server', 'Attendance history pagination did not terminate.');
+  };
+}
+
+/** True only with a verified email, saved details and all 8 photos. */
+export async function isRegistered() {
+  const u = await user();
+  const prn = u.email.split('@')[0];
+  if (!check(await sb.from('students').select('prn').eq('prn', prn).maybeSingle(), 'Reading students')) return false;
+  if (check(await sb.rpc('is_email_verified'), 'Checking email verification') !== true) return false;
+  return check(await sb.from('student_photos').select('angle_no').eq('prn', prn), 'Reading student_photos').length >= 8;
+}
+
+const COLUMNS = { dob: 'date_of_birth', secondaryEmail: 'secondary_email', fatherName: 'father_name',
+  fatherMobile: 'father_mobile_no', motherName: 'mother_name', motherMobile: 'mother_mobile_no' };
+
+async function updateMe(patch) {
+  const s = await student();
+  const row = Object.fromEntries(Object.entries(patch).map(([k, v]) => [COLUMNS[k], v || null]));
+  const saved = check(await sb.from('students').update(row).eq('prn', s.prn).select());
+  if (!saved.length) throw new ApiError('server', 'Your changes were not saved.');
+  return me();
+}
+
+async function dataset() {
+  const s = await student();
+  const rows = check(await sb.from('student_photos').select('angle_no, uploaded_at').eq('prn', s.prn));
+  const have = new Set(rows.map(r => r.angle_no));
+  const label = String(s.dataset_status || '').toLowerCase().replace(/[^a-z]/g, '');
+  const status = { approved: 'approved', pending: 'pending', underreview: 'under_review', needsaction: 'needs_action' }[label] || 'pending';
+  return {
+    status, requiredPhotos: 8, submittedOn: rows.map(r => r.uploaded_at.slice(0, 10)).sort().at(-1) || null,
+    photos: Array.from({ length: 8 }, (_, i) => ({ label: `Angle ${i + 1}`, state: have.has(i + 1) ? 'submitted' : 'missing' }))
+  };
+}
+
+const live = {
+  me, updateMe, dataset,
+  subjects: missing, sessions: missing, timetable: missing, notifications: missing, markRead: missing,
+  requests: missing, createRequest: missing,
+  async logout() {
+    const { error } = await sb.auth.signOut({ scope: 'local' });
+    if (error) throw new ApiError('server', error.message);
   },
-  dataset: () => request('GET', ep.dataset),
-  timetable: (from, to) => request('GET', ep.timetable, { query: { from, to } }),
-  notifications: () => request('GET', ep.notifications),
-  markRead: id => request('PATCH', `${ep.notifications}/${encodeURIComponent(id)}`, { body: { read: true } }),
-  requests: () => request('GET', ep.requests),
-  createRequest(payload, file) {
-    let body = payload;
-    if (file && !isDemo) {
-      body = new FormData();
-      body.append('payload', JSON.stringify(payload));
-      body.append('attachment', file);
-    } else if (file) body = { ...payload, attachmentName: file.name };
-    return request('POST', ep.requests, { body });
-  },
-  verifySend: field => request('POST', ep.verifySend, { body: { field } }),
-  verifyConfirm: (challengeId, code) => request('POST', ep.verifyConfirm, { body: { challengeId, code } }),
-  logout: () => request('POST', ep.logout),
-  /** Protected image: fetched with the session cookie and held only in memory. */
   async photoUrl() {
-    if (isDemo || !cfg.usePhotoEndpoint) return null;
-    try {
-      const res = await fetch(cfg.apiBaseUrl.replace(/\/$/, '') + ep.photo, { credentials: 'include', cache: 'no-store' });
-      return res.ok && res.headers.get('content-type')?.startsWith('image/') ? URL.createObjectURL(await res.blob()) : null;
-    } catch { return null; }
+    const s = await student();
+    const { data } = await sb.storage.from(cfg.photoBucket).download(`${s.prn}/angle_1.jpg`);
+    return data ? URL.createObjectURL(data) : null;
   }
 };
+
+/* config.js decides: fictional data for everything, or the real backend. */
+export const api = cfg.demoMode ? { ...sample, logout: async () => {} } : live;

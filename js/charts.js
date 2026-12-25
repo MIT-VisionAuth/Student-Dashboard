@@ -20,7 +20,7 @@ export function attendanceChart(canvas, { labels, values, threshold, type = 'lin
       ]
     },
     options: {
-      maintainAspectRatio: false, animation: reduced ? false : { duration: 200 },
+      maintainAspectRatio: false, animation: reduced ? false : { duration: 1200 },
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { position: 'bottom', labels: { color: text, usePointStyle: true, boxWidth: 18, boxHeight: 7, generateLabels: c => window.Chart.defaults.plugins.legend.labels.generateLabels(c).map(l => ({ ...l, pointStyle: l.datasetIndex ? 'line' : 'rectRounded' })) } },
