@@ -17,3 +17,24 @@
 .chart.short { height: 200px; }
 .next h3 { margin: var(--s2) 0 2px; font-size: 16px; }
 .next .btn { margin-top: var(--s3); }
+
+.full { grid-column: 1 / -1; }
+.overall { display: flex; flex-direction: column; justify-content: center; text-align: center; gap: var(--s3); }
+.overall .gauge { max-width: 260px; width: 100%; }
+
+.tt-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+.tt { width: 100%; min-width: 1100px; border-collapse: collapse; table-layout: fixed; }
+.tt .c-day { width: 76px; } .tt .c-break { width: 40px; } .tt .c-gap { width: 12px; }
+.tt th, .tt td { border: 1px solid var(--control); padding: 4px; text-align: center; vertical-align: middle; }
+.tt thead th { background: var(--mute-bg); font-size: .75rem; }
+.tt thead th.narrow { font-size: .6rem; padding: 2px; }
+.tt tbody tr { height: 82px; }
+.tt-day { background: var(--mute-bg); } .tt-day span { display: block; font-weight: 400; font-size: .75rem; }
+.tt tr.is-today .tt-day { background: var(--primary-soft); box-shadow: inset 3px 0 var(--primary); }
+.tt-break { background: var(--mute-bg); font-weight: 650; }
+.tt-break span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; letter-spacing: .08em; font-size: .8rem; }
+.lesson { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: .78rem; overflow-wrap: anywhere; }
+.lesson + .lesson { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
+.lesson.off strong { text-decoration: line-through; color: var(--text-2); }
+.lesson.next-lesson strong { color: var(--link); }
+.tt-empty { color: var(--text-2); }

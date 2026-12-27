@@ -1,6 +1,6 @@
 /* Attendance discrepancy and support requests. Students never edit attendance directly. */
 import { html, $, $$ } from './utils.js';
-import { api, isDemo } from './api.js';
+import { api } from './api.js';
 import { load, invalidate, attendance } from './store.js';
 import { fmtDate, fmtStamp, fmtTime } from './calendar.js';
 import { icon, set, empty, dialog, pageHead, badge, toast, STATUS } from './ui.js';
@@ -61,7 +61,7 @@ export async function openRequestForm(data, preset = {}) {
       ${field('requested', 'Requested correction', html`<select id="requested"></select>`)}
       ${field('reason', 'Reason', html`<select id="reason"><option value="">Select a reason</option>${['Present but not recognised', 'Arrived before marking closed', 'Marked in the wrong session', 'On approved institutional duty or leave', 'Other'].map(r => html`<option>${r}</option>`)}</select>`)}
       ${field('description', 'Description', html`<textarea id="description" rows="3" maxlength="500" placeholder="What happened?"></textarea>`, 'At least 10 characters, up to 500.')}
-      ${allowFile ? field('file', 'Supporting attachment (optional)', html`<input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png">`, isDemo ? 'PDF, JPG or PNG up to 2 MB. Demo mode records only the file name.' : 'PDF, JPG or PNG up to 2 MB.') : ''}
+      ${allowFile ? field('file', 'Supporting attachment (optional)', html`<input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png">`, 'PDF, JPG or PNG up to 2 MB.') : ''}
     </form>`,
     footer: html`<button class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit" form="rq">Submit request</button>`
   });

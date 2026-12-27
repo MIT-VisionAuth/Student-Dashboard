@@ -3,11 +3,11 @@ import { html, $, $$, plural } from './utils.js';
 import { attendance, invalidate } from './store.js';
 import { summarize, groupBy, band, formatPercent, recovery, project } from './calc.js';
 import { todayISO, monthKey, addMonths, clampMonth, monthDates, isWeekend, fmtWeekday, fmtLong, fmtDate, fmtMonth, fmtTime, fromISO } from './calendar.js';
-import { icon, set, empty, dialog, pageHead, progress, bandBadge, statusBadge, badge, STATUS, BAND, paintIcons } from './ui.js';
+import { icon, set, empty, dialog, pageHead, progress, bandBadge, statusBadge, badge, STATUS, paintIcons } from './ui.js';
 import { attendanceChart, destroyCharts } from './charts.js';
 import { openRequestForm, OPEN_STATES } from './requests.js';
 
-const state = { view: 'cumulative', q: '', type: 'all', status: 'all', sort: 'lowest', month: null, hidden: new Set(), layout: null };
+const state = { view: 'cumulative', month: null, hidden: new Set(), layout: null };
 const COLORS = 9;
 
 function rowsFor(data) {
@@ -59,41 +59,22 @@ export async function attendancePage({ el, params, alive }) {
 
 /* ---------- Cumulative ---------- */
 function cumulative(view, data, rows) {
-  const opt = (v, l, cur) => html`<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`;
-  set(view, html`
-    <div class="toolbar">
-      <label class="search">${icon('search')}<span class="sr-only">Search subjects</span><input type="search" id="q" placeholder="Search name, code or faculty" value="${state.q}"></label>
-      <label><span class="sr-only">Course type</span><select id="type">${[['all', 'All types'], ...[...new Set(data.subjects.map(s => s.type))].map(t => [t, t])].map(([v, l]) => opt(v, l, state.type))}</select></label>
-      <label><span class="sr-only">Attendance status</span><select id="status">${[['all', 'All statuses'], ...Object.entries(BAND).map(([k, b]) => [k, b.label])].map(([v, l]) => opt(v, l, state.status))}</select></label>
-      <label><span class="sr-only">Sort</span><select id="sort">${[['lowest', 'Lowest attendance first'], ['highest', 'Highest attendance first'], ['name', 'Subject name A–Z']].map(([v, l]) => opt(v, l, state.sort))}</select></label>
-    </div>
-    <p class="muted small" id="count" role="status"></p>
-    <div class="grid courses" id="courses"></div>`);
-
-  const list = () => {
-    const q = state.q.trim().toLowerCase();
-    const shown = rows.filter(r => (state.type === 'all' || r.sub.type === state.type) && (state.status === 'all' || r.band === state.status)
-      && (!q || `${r.sub.name} ${r.sub.code} ${r.sub.faculty.join(' ')}`.toLowerCase().includes(q)))
-      .sort((a, b) => state.sort === 'name' ? a.sub.name.localeCompare(b.sub.name)
-        : state.sort === 'highest' ? (b.percent ?? -1) - (a.percent ?? -1) : (a.percent ?? 101) - (b.percent ?? 101));
-    $('#count', view).textContent = `${shown.length} of ${plural(rows.length, 'subject')}`;
-    set($('#courses', view), shown.length ? html`${shown.map(r => html`
-      <article class="course c${r.color}" data-id="${r.sub.id}">
-        <header><div><span class="code">${r.sub.code} · ${r.sub.type}</span><h3>${r.sub.name}</h3><p class="muted small">${r.sub.faculty.join(', ')}</p></div></header>
-        <div class="course-pct"><strong>${formatPercent(r.percent)}</strong>${bandBadge(r.band)}</div>
+  const sorted = [...rows].sort((a, b) => (a.percent ?? 101) - (b.percent ?? 101)); // lowest first
+  set(view, html`<div class="subjects" id="courses">${sorted.map(r => html`
+    <article class="course c${r.color}" data-id="${r.sub.id}">
+      <div class="course-top">
+        <div><span class="code">${r.sub.code} · ${r.sub.type}</span><p class="muted small">${r.sub.faculty.join(', ')}</p></div>
         ${progress(r.percent, data.policy, r.sub.name)}
-        <dl class="counts"><div><dt>Conducted</dt><dd>${r.conducted}</dd></div><div><dt>Attended</dt><dd>${r.attended}</dd></div><div><dt>Missed</dt><dd>${r.missed}</dd></div></dl>
-        <button class="btn btn-block" data-open="${r.sub.id}">View Details<span class="sr-only"> for ${r.sub.name}</span></button>
-      </article>`)}` : empty('search-x', 'No matching subjects', 'Try a different search or filter.', html`<button class="btn" data-reset>Clear filters</button>`));
-  };
-  $('#q', view).addEventListener('input', e => { state.q = e.target.value; list(); });
-  ['type', 'status', 'sort'].forEach(k => $(`#${k}`, view).addEventListener('change', e => { state[k] = e.target.value; list(); }));
+      </div>
+      <h3 title="${r.sub.name}">${r.sub.name}</h3>
+      <dl class="counts"><div><dt>Conducted</dt><dd>${r.conducted}</dd></div><div><dt>Attended</dt><dd>${r.attended}</dd></div><div><dt>Missed</dt><dd>${r.missed}</dd></div></dl>
+      <div class="course-pct">${bandBadge(r.band)}</div>
+      <button class="btn btn-block" data-open="${r.sub.id}">View Details<span class="sr-only"> for ${r.sub.name}</span></button>
+    </article>`)}</div>`);
   $('#courses', view).addEventListener('click', e => {
-    if (e.target.closest('[data-reset]')) { Object.assign(state, { q: '', type: 'all', status: 'all' }); cumulative(view, data, rows); return; }
     const card = e.target.closest('.course');
     if (card) openSubject(rows.find(r => r.sub.id === card.dataset.id), data);
   });
-  list();
 }
 
 /* ---------- Subject detail panel ---------- */
@@ -118,8 +99,8 @@ function openSubject(row, data) {
     side: true, title: sub.name,
     body: html`
       <p class="muted">${sub.code} · ${sub.type}<br>Faculty: ${sub.faculty.join(', ')}</p>
-      <div class="course-pct"><strong>${formatPercent(row.percent)}</strong>${bandBadge(row.band)}</div>
       ${progress(row.percent, data.policy, sub.name)}
+      <div class="course-pct">${bandBadge(row.band)}</div>
       <dl class="counts"><div><dt>Conducted</dt><dd>${row.conducted}</dd></div><div><dt>Present</dt><dd>${row.attended}</dd></div><div><dt>Absent</dt><dd>${row.missed}</dd></div><div><dt>Pending</dt><dd>${row.pending}</dd></div></dl>
 
       <section class="box"><h3>${icon('calculator')}Attendance recovery calculator</h3>
@@ -214,6 +195,7 @@ function monthly(view, data, rows) {
   const shownRows = rows.filter(r => !state.hidden.has(r.sub.id));
   const visible = new Set(shownRows.map(r => r.sub.id));
   const monthSum = summarize(inMonth.filter(s => visible.has(s.subjectId)), data.policy.leavePolicy);
+  const allSum = summarize(data.sessions.filter(s => visible.has(s.subjectId)), data.policy.leavePolicy);
   const cellMap = groupBy(inMonth, s => `${s.subjectId}|${s.date}`);
   const termText = data.terms.find(t => monthKey(t.start) <= month && monthKey(t.end) >= month)?.label || term?.label || '';
   const dayClass = d => `${isWeekend(d) ? ' weekend' : ''}${holidays.has(d) ? ' holiday' : ''}${d === today ? ' today' : ''}`;
@@ -224,7 +206,7 @@ function monthly(view, data, rows) {
       <caption class="sr-only">Attendance for ${fmtMonth(month)}. Use arrow keys to move between sessions.</caption>
       <thead><tr><th scope="col" class="subj">Subject</th>
         ${days.map(d => html`<th scope="col" class="day${dayClass(d)}" data-date="${d}" title="${holidays.get(d) || fmtLong(d)}"><span>${fmtWeekday(d).slice(0, 2)}</span><b>${fromISO(d).getDate()}</b>${holidays.has(d) ? html`<em aria-label="Holiday">H</em>` : ''}</th>`)}
-        <th scope="col" class="total">Month</th></tr></thead>
+        <th scope="col" class="total">Month</th><th scope="col" class="total">Overall</th></tr></thead>
       <tbody>${shownRows.map(r => {
         const sum = summarize(inMonth.filter(s => s.subjectId === r.sub.id), data.policy.leavePolicy);
         return html`<tr class="c${r.color}"><th scope="row" class="subj"><span>${r.sub.shortName || r.sub.name}</span><small>${r.sub.code}</small></th>
@@ -234,11 +216,13 @@ function monthly(view, data, rows) {
             const label = `${r.sub.name}, ${fmtDate(d)}: ${list.map(describe).join('; ')}`;
             return html`<td class="${dayClass(d)}"><button class="cell" tabindex="-1" data-key="${r.sub.id}|${d}" data-tip="${label}" aria-label="${label}">${list.map(s => html`<span class="mark m-${s.shown}">${STATUS[s.shown].mark}</span>`)}</button></td>`;
           })}
-          <td class="total"><strong>${formatPercent(sum.percent)}</strong><small>${sum.attended}/${sum.conducted}</small></td></tr>`; })}
+          <td class="total"><strong>${formatPercent(sum.percent)}</strong><small>${sum.attended}/${sum.conducted}</small></td>
+          <td class="total"><strong>${formatPercent(r.percent)}</strong><small>${r.attended}/${r.conducted}</small></td></tr>`; })}
       </tbody>
       <tfoot><tr><th scope="row" class="subj">Present / held</th>
         ${days.map(d => { const s = summarize(inMonth.filter(x => x.date === d && visible.has(x.subjectId)), data.policy.leavePolicy); return html`<td class="${dayClass(d)}">${s.conducted ? `${s.attended}/${s.conducted}` : ''}</td>`; })}
-        <td class="total"><strong>${formatPercent(monthSum.percent)}</strong><small>${monthSum.attended}/${monthSum.conducted}</small></td></tr></tfoot>
+        <td class="total"><strong>${formatPercent(monthSum.percent)}</strong><small>${monthSum.attended}/${monthSum.conducted}</small></td>
+        <td class="total"><strong>${formatPercent(allSum.percent)}</strong><small>${allSum.attended}/${allSum.conducted}</small></td></tr></tfoot>
     </table></div>`;
 
   const dayList = () => {

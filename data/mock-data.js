@@ -12,26 +12,34 @@ function rng(seed) { // mulberry32
   };
 }
 
-// [id, code, name, short, type, faculty, demo attendance rate]
+// Semester V, batch A3. [id, code, name, short, type, faculty, demo attendance rate]
 const SUBJECTS = [
-  ['ds', 'DEMO-AI201', 'Data Structures', 'Data Struct.', 'Theory', ['Dr. Meera Joshi'], .88],
-  ['dm', 'DEMO-AI202', 'Discrete Mathematics', 'Discrete Math', 'Theory', ['Prof. Sameer Patil'], .66],
-  ['coa', 'DEMO-AI203', 'Computer Organisation and Architecture', 'COA', 'Theory', ['Prof. Nikhil Rao'], .77],
-  ['oop', 'DEMO-AI204', 'Object Oriented Programming', 'OOP', 'Theory', ['Dr. Farah Shaikh'], .91],
-  ['dbms', 'DEMO-AI205', 'Database Management Systems', 'DBMS', 'Theory', ['Prof. Anita Deshpande'], .80],
-  ['dsl', 'DEMO-AI211', 'Data Structures Laboratory', 'DS Lab', 'Practical', ['Dr. Meera Joshi', 'Prof. Rohan Kale'], .93],
-  ['oopl', 'DEMO-AI212', 'Object Oriented Programming Laboratory', 'OOP Lab', 'Practical', ['Dr. Farah Shaikh'], .86],
-  ['dbl', 'DEMO-AI213', 'Database Management Systems Laboratory', 'DBMS Lab', 'Practical', ['Prof. Anita Deshpande'], .73],
-  ['dmt', 'DEMO-AI221', 'Discrete Mathematics Tutorial', 'DM Tut.', 'Tutorial', ['Prof. Sameer Patil'], .71]
+  ['daa', 'DEMO-AI301', 'Design and Analysis of Algorithms', 'DAA', 'Theory', ['SS'], .84],
+  ['toc', 'DEMO-AI302', 'Theory of Computation', 'TOC', 'Theory', ['DNB'], .66],
+  ['gai', 'DEMO-AI303', 'Generative AI', 'GEN AI', 'Theory', ['ADS'], .90],
+  ['es', 'DEMO-AI304', 'Embedded Systems', 'Embedded System', 'Theory', ['SP'], .82],
+  ['mdm', 'DEMO-MDM', 'Multidisciplinary Minor', 'MDM-TH', 'Theory', [''], .78],
+  ['daal', 'DEMO-AI311', 'DAA Laboratory', 'DAA Lab', 'Practical', ['SS'], .93],
+  ['nlpl', 'DEMO-AI312', 'Natural Language Processing Laboratory', 'NLP Lab', 'Practical', ['DSG'], .86],
+  ['gail', 'DEMO-AI313', 'Generative AI Laboratory', 'Gen AI Lab', 'Practical', ['ADS'], .73],
+  ['esl', 'DEMO-AI314', 'Embedded Systems Laboratory', 'Embedded Lab', 'Practical', ['SP'], .91],
+  ['mdml', 'DEMO-MDML', 'Multidisciplinary Minor Laboratory', 'MDM Lab', 'Practical', [''], .80],
+  ['pd', 'DEMO-PD', 'Project Design', 'Project Design', 'Practical', [''], .95]
 ];
 
-// Weekly template for batch A4: weekday -> [subject, start, end, room]
+// Weekly template: weekday -> [subject, start, end, room]
 const WEEK = {
-  1: [['ds', '09:00', '10:00', 'A-204'], ['dm', '10:00', '11:00', 'A-204'], ['ds', '11:15', '12:15', 'A-204'], ['oopl', '13:00', '15:00', 'Lab B-3']],
-  2: [['coa', '09:00', '10:00', 'A-204'], ['dbms', '10:00', '11:00', 'A-204'], ['oop', '11:15', '12:15', 'A-204'], ['dmt', '13:00', '14:00', 'T-12']],
-  3: [['dm', '09:00', '10:00', 'A-206'], ['ds', '10:00', '11:00', 'A-206'], ['dsl', '13:00', '15:00', 'Lab B-1']],
-  4: [['oop', '09:00', '10:00', 'A-204'], ['coa', '10:00', '11:00', 'A-204'], ['dbms', '11:15', '12:15', 'A-204'], ['dbl', '13:00', '15:00', 'Lab C-2']],
-  5: [['dbms', '09:00', '10:00', 'A-206'], ['dm', '10:00', '11:00', 'A-206'], ['coa', '11:15', '12:15', 'A-206'], ['oop', '13:00', '14:00', 'A-206']]
+  1: [['daa', '10:30', '11:25', 'E-522'], ['toc', '12:20', '13:15', 'E-522'], ['nlpl', '13:15', '15:05', 'H306D']],
+  2: [['toc', '10:30', '11:25', 'E-222'], ['gai', '12:20', '13:15', 'E-222'], ['daal', '13:15', '15:05', 'E324']],
+  3: [['mdm', '08:30', '09:25', ''], ['mdm', '09:25', '10:20', ''], ['gai', '12:20', '13:15', 'E-222']],
+  4: [['mdml', '08:30', '10:20', ''], ['es', '10:30', '11:25', 'E-522'], ['es', '12:20', '13:15', 'E-522'], ['esl', '15:10', '16:50', 'E323']],
+  5: [['gail', '08:30', '10:20', 'E325'], ['daa', '10:30', '11:25', 'E-522'], ['es', '12:20', '13:15', 'E-224'], ['pd', '13:15', '15:05', ''], ['pd', '15:10', '16:50', '']]
+};
+
+// Timetable entries that carry no attendance: weekday -> [title, start, end]
+export const ACTIVITIES = {
+  1: [['Sports Session', '16:55', '17:45']],
+  3: [['Guest Session', '10:30', '11:25'], ['NLP (Asynchronous)', '13:15', '15:05'], ['Library Hour', '15:10', '16:50']]
 };
 
 export function buildDemo(today = todayISO(), now = new Date()) {
@@ -78,32 +86,31 @@ export function buildDemo(today = todayISO(), now = new Date()) {
     if (holidaySet.has(date)) continue;
     const slots = WEEK[fromISO(date).getDay()] || [];
     for (const slot of slots) {
-      if (date === moveFrom && slot[0] === 'coa') {
+      if (date === moveFrom && slot[0] === 'toc') {
         add(date, slot, { status: 'rescheduled', finalized: true, source: null, note: `Moved to ${fmtDayMonth(addDays(moveFrom, 4))}` });
-      } else if (date === cancelOn && slot[0] === 'oop') {
+      } else if (date === cancelOn && slot[0] === 'es') {
         add(date, slot, { status: 'cancelled', finalized: true, source: null, note: 'Department meeting' });
       } else add(date, slot);
     }
-    if (date === addDays(moveFrom, 4)) add(date, ['coa', '10:00', '11:00', 'A-204'], { change: 'rescheduled', note: `Moved from ${fmtDayMonth(moveFrom)}` });
-    if (date === extraOn) add(date, ['dm', '15:15', '16:15', 'A-206'], { change: 'additional', note: 'Additional lecture' });
+    if (date === addDays(moveFrom, 4)) add(date, ['toc', '10:30', '11:25', 'E-222'], { change: 'rescheduled', note: `Moved from ${fmtDayMonth(moveFrom)}` });
+    if (date === extraOn) add(date, ['daa', '16:55', '17:45', 'E-522'], { change: 'additional', note: 'Additional lecture' });
   }
 
   const me = {
-    firstName: 'Aanya', fullName: 'Aanya Rajesh Kulkarni', prn: 'DEMO2025AI0042',
+    firstName: 'Gayatri', fullName: 'Gayatri', prn: 'DEMO2024AI0042',
     department: 'Computer Science and Engineering (AI & ML)', departmentShort: 'CSE (AI & ML)',
-    academicBatch: '2025–2029', yearOfStudy: 'Second Year', semester: 'III', academicYear: '2026–27',
-    division: 'A', practicalBatch: 'A4',
-    email: 'aanya.demo@college.example', mobile: '+91 90000 00042',
-    verification: { email: 'verified', mobile: 'unverified', secondaryEmail: 'unverified' },
-    personal: { dob: '2007-03-14', secondaryEmail: 'aanya.alt@mail.example', fatherName: 'Rajesh Kulkarni', fatherMobile: '+91 90000 00043', motherName: '', motherMobile: '', guardianName: '', guardianMobile: '' },
-    updatedAt: `${addDays(today, -12)}T10:20:00`
+    academicBatch: '2024–2028', yearOfStudy: 'Third Year', semester: 'V', academicYear: '2026–27',
+    division: 'A', practicalBatch: 'A3',
+    email: 'gayatri.demo@college.example', mobile: '+91 90000 00042',
+    verification: { email: 'verified' },
+    personal: { dob: '', secondaryEmail: '', fatherName: '', fatherMobile: '', motherName: '', motherMobile: '' }
   };
 
   // Angle names are placeholders: production renders whatever the registration module returns.
   const dataset = {
     status: 'approved', submittedOn: addDays(start, 6), reviewedOn: addDays(start, 9), feedback: '',
-    requiredPhotos: 5,
-    photos: [1, 2, 3, 4, 5].map(i => ({ id: `angle${i}`, label: `Angle ${i}`, state: 'accepted' }))
+    requiredPhotos: 8,
+    photos: [1, 2, 3, 4, 5, 6, 7, 8].map(i => ({ id: `angle${i}`, label: `Angle ${i}`, state: 'accepted' }))
   };
 
   // Requests reference real demo sessions so everything stays consistent.
@@ -131,11 +138,11 @@ export function buildDemo(today = todayISO(), now = new Date()) {
   const at = (ago, time) => `${addDays(today, -ago)}T${time}:00`;
   const notifications = [
     ...lows.map((l, i) => ({ id: `N-low-${l.id}`, category: 'low', title: `Low attendance: ${info[l.id][2]}`, body: `${l.attended} of ${l.conducted} sessions attended, below the 75% requirement.`, at: at(1 + i, '08:00'), read: i > 1, link: `#/attendance?subject=${l.id}` })),
-    { id: 'N-tt1', category: 'timetable', title: 'Lecture rescheduled', body: `COA on ${fmtDayMonth(moveFrom)} moved to ${fmtDayMonth(addDays(moveFrom, 4))}.`, at: at(2, '17:30'), read: false, link: '#/timetable' },
+    { id: 'N-tt1', category: 'timetable', title: 'Lecture rescheduled', body: `TOC on ${fmtDayMonth(moveFrom)} moved to ${fmtDayMonth(addDays(moveFrom, 4))}.`, at: at(2, '17:30'), read: false, link: '#/timetable' },
     { id: 'N-req', category: 'request', title: 'Request REQ-1042 is under review', body: 'Your attendance correction request has been picked up.', at: at(1, '11:00'), read: false, link: '#/requests' },
     { id: 'N-att', category: 'attendance', title: 'Attendance finalised', body: 'Records up to two days ago have been finalised.', at: at(2, '19:00'), read: true, link: '#/attendance' },
     { id: 'N-ac', category: 'announcement', title: 'Demo announcement: mini-project review', body: 'Review slots will be published by your department.', at: at(5, '10:00'), read: true, link: '#/notifications' },
-    { id: 'N-ds', category: 'dataset', title: 'Facial dataset approved', body: 'Your photographs were reviewed and approved.', at: at(100, '14:00'), read: true, link: '#/dataset' },
+    { id: 'N-ds', category: 'dataset', title: 'Facial dataset approved', body: 'Your photographs were reviewed and approved.', at: at(100, '14:00'), read: true, link: '#/profile' },
     { id: 'N-ver', category: 'account', title: 'Verify your mobile number', body: 'Your mobile number is not verified yet.', at: at(6, '09:15'), read: false, link: '#/profile' }
   ].sort((a, b) => b.at.localeCompare(a.at));
 
@@ -144,7 +151,7 @@ export function buildDemo(today = todayISO(), now = new Date()) {
     catalog: {
       items: subjects,
       policy: { threshold: 75, warningMargin: 5, leavePolicy: 'exclude' },
-      terms: [{ id: 'sem3', label: 'Semester III · 2026–27', start, end }],
+      terms: [{ id: 'sem5', label: 'Semester V · 2026–27', start, end }],
       holidays
     },
     preferences: { attendanceAlerts: true, datasetUpdates: true, announcements: true, email: false }

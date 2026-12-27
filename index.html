@@ -20,16 +20,15 @@
 <body>
   <a class="skip" id="skip" href="#main">Skip to content</a>
   <noscript><p style="padding:24px">VisionAuth needs JavaScript to run.</p></noscript>
-  <div class="shell" id="shell">
+  <div class="shell" id="shell" hidden>
     <aside class="sidebar" id="sidebar" aria-label="Sidebar">
-      <a class="brand" href="#/overview">
+      <div class="brand">
         <img src="./assets/icons/logo.svg" alt="" width="32" height="32">
         <span class="label"><strong>VisionAuth</strong><small>Student Portal</small></span>
-      </a>
+      </div>
       <nav aria-label="Main"><ul id="nav"></ul></nav>
       <div class="side-foot">
-        <button type="button" data-logout-shell data-tooltip="Logout"><i data-lucide="log-out" aria-hidden="true"></i><span class="label">Logout</span></button>
-        <button type="button" id="collapse-btn" data-tooltip="Expand"></button>
+        <button type="button" id="pin-btn"></button>
       </div>
     </aside>
     <div class="scrim" id="scrim"></div>
@@ -37,23 +36,19 @@
     <div class="content" id="content">
       <header class="topbar">
         <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><i data-lucide="menu" aria-hidden="true"></i></button>
-        <div class="crumbs"><span class="crumb-root">Student Portal /</span> <strong id="crumb"></strong></div>
-        <span class="demo-flag" id="demo-flag" title="All data shown is fictional" hidden>Demo<span class="long"> Mode</span></span>
-        <span class="term" id="term"></span>
+        <strong class="page-name" id="crumb"></strong>
+        <ul class="context" id="context" aria-label="Academic details"></ul>
+        <span class="demo-flag" id="sample-flag" title="All data shown is fictional" hidden>Demo data</span>
         <div class="top-actions">
+          <span class="term" id="synced"></span>
           <button class="icon-btn" id="refresh-btn" aria-label="Refresh data" title="Refresh data"><i data-lucide="refresh-cw" aria-hidden="true"></i></button>
-          <button class="icon-btn" id="theme-btn"></button>
+          <a class="icon-btn bell" id="bell" href="#/notifications" data-nav="notifications" title="Notifications" aria-label="Notifications"><i data-lucide="bell" aria-hidden="true"></i><span class="count" data-unread hidden></span></a>
           <div class="menu-wrap">
-            <button class="icon-btn" id="bell" aria-label="Notifications" aria-expanded="false" aria-controls="bell-pop"><i data-lucide="bell" aria-hidden="true"></i><span class="count" data-unread hidden></span></button>
-            <div class="popover bell-pop" id="bell-pop" hidden></div>
-          </div>
-          <div class="menu-wrap">
-            <button class="avatar-btn" id="avatar-btn" aria-label="Account menu" aria-expanded="false" aria-controls="user-pop"><span class="avatar">·</span></button>
-            <div class="popover user-pop" id="user-pop" hidden>
-              <p class="pop-head"><strong id="who"></strong></p>
-              <a href="#/profile"><i data-lucide="user-round" aria-hidden="true"></i>View Profile</a>
-              <a href="#/settings?section=security"><i data-lucide="settings" aria-hidden="true"></i>Account Settings</a>
-              <a href="#/settings?section=support"><i data-lucide="life-buoy" aria-hidden="true"></i>Help &amp; Support</a>
+            <button class="icon-btn" id="profile-btn" aria-label="Account menu" aria-expanded="false" aria-controls="profile-menu"><span class="avatar" id="avatar"></span></button>
+            <div class="popover profile-menu" id="profile-menu" hidden>
+              <strong id="who"></strong>
+              <a href="#/profile" data-nav="profile"><i data-lucide="user-round" aria-hidden="true"></i>My Profile</a>
+              <a href="#/settings" data-nav="settings"><i data-lucide="settings" aria-hidden="true"></i>Settings</a>
               <button type="button" data-logout-shell><i data-lucide="log-out" aria-hidden="true"></i>Logout</button>
             </div>
           </div>
@@ -63,14 +58,14 @@
       <main id="main" tabindex="-1"></main>
       <footer class="footer">
         <span><strong>VisionAuth</strong> · <span id="institution"></span></span>
-        <span><a href="#/settings?section=privacy">Privacy Policy</a> · <a href="#/settings?section=support">Help &amp; Support</a> · <span id="version"></span></span>
-        <span id="synced" class="muted"></span>
+        <span class="credit">Made with efforts and passion by Gayatri G.</span>
       </footer>
     </div>
   </div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script src="./config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="./assets/vendor/lucide.min.js"></script>
   <script src="./assets/vendor/chart.umd.min.js"></script>
   <script type="module" src="./js/app.js"></script>

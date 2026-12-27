@@ -1,11 +1,19 @@
 /* Student-generated attendance reports: print, CSV and PDF. */
 import { html, $, csvCell, download } from './utils.js';
 import { load, attendance } from './store.js';
-import { isDemo } from './api.js';
 import { summarize, formatPercent } from './calc.js';
 import { todayISO, monthKey, fmtMonth, fmtDate, fmtStamp, monthDates, fmtTime } from './calendar.js';
 import { icon, set, pageHead, toast, empty, STATUS } from './ui.js';
 
+const MARK = window.VISIONAUTH_CONFIG.demoMode ? 'DEMO DATA, NOT A REAL RECORD. ' : '';
+/* Every printed or downloaded copy carries the VisionAuth name and the date and time it was taken. */
+const watermarkText = () => `VisionAuth | ${new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'medium' }).replace(/\s+/g, ' ')}`;
+addEventListener('beforeprint', () => {
+  const mark = document.getElementById('watermark') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'watermark' }));
+  const text = watermarkText();
+  mark.setAttribute('aria-hidden', 'true');
+  mark.replaceChildren(...Array.from({ length: 4 }, () => Object.assign(document.createElement('span'), { textContent: text })));
+});
 const DISCLAIMER = 'Student-generated report. This is NOT an officially certified institutional record.';
 const HEAD = ['Code', 'Subject', 'Conducted', 'Attended', 'Missed', 'Attendance'];
 
@@ -31,7 +39,7 @@ export async function reportsPage({ el, alive }) {
   if (!data.subjects.length) return set(el, html`${pageHead('Attendance Reports')}${empty('file-x', 'Nothing to report', 'No subjects are enrolled.')}`);
   const today = todayISO();
   const months = [...new Set(data.sessions.filter(s => s.date <= today).map(s => monthKey(s.date)))].sort().reverse();
-  const terms = data.terms.length ? data.terms : [{ label: `Semester ${me.semester}`, start: '0000-01-01', end: '9999-12-31' }];
+  const terms = data.terms.length ? data.terms : [{ label: me.academicYear, start: '0000-01-01', end: '9999-12-31' }];
   const firstDate = data.sessions.map(s => s.date).sort()[0] || today;
   let report;
 
@@ -49,7 +57,7 @@ export async function reportsPage({ el, alive }) {
     <section class="card report" id="preview" aria-live="polite"></section>`);
 
   const val = id => $(`#${id}`, el).value;
-  const details = () => [['Student', me.fullName], ['PRN', me.prn], ['Department', me.department], ['Class', `${me.yearOfStudy}, Semester ${me.semester}, Division ${me.division}, Batch ${me.practicalBatch}`]];
+  const details = () => [['Student', me.fullName], ['PRN', me.prn], ['Department', me.department], ['Class', `${me.yearOfStudy}, Division ${me.division}, Batch ${me.practicalBatch}`]];
 
   function draw() {
     const type = val('type');
@@ -61,7 +69,7 @@ export async function reportsPage({ el, alive }) {
     report = buildReport(data, { type, month: val('month'), subjectId: val('subjectId'), term: terms[Number(val('term'))], from: val('from'), to: val('to') });
     report.generated = fmtStamp(Date.now());
     set($('#preview', el), html`
-      <p class="disclaimer">${DISCLAIMER}${isDemo ? ' DEMO DATA.' : ''}</p>
+      <p class="disclaimer">${MARK}${DISCLAIMER}</p>
       <h2>${report.title}</h2><p class="muted">VisionAuth · ${window.VISIONAUTH_CONFIG.institution}</p>
       <dl class="details cols">${details().map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}<div><dt>Period</dt><dd>${report.period}</dd></div><div><dt>Generated</dt><dd>${report.generated}</dd></div></dl>
       <p><strong>Summary:</strong> ${report.total.attended} of ${report.total.conducted} sessions attended (${formatPercent(report.total.percent)}); ${report.total.missed} missed; ${report.total.pending} pending.</p>
@@ -74,7 +82,7 @@ export async function reportsPage({ el, alive }) {
 
   $('#csv', el).addEventListener('click', () => {
     const names = Object.fromEntries(report.subjects.map(s => [s.id, s.name]));
-    const lines = [[DISCLAIMER], ...(isDemo ? [['DEMO DATA']] : []), [report.title], ...details(), ['Period', report.period], ['Generated', report.generated], [],
+    const lines = [[watermarkText()], [MARK + DISCLAIMER], [report.title], ...details(), ['Period', report.period], ['Generated', report.generated], [],
       HEAD, ...report.rows, ['', 'Overall', report.total.conducted, report.total.attended, report.total.missed, formatPercent(report.total.percent)], [],
       ['Date', 'Start', 'Subject', 'Session type', 'Status'], ...report.sessions.map(s => [s.date, fmtTime(s.start), names[s.subjectId], s.type, STATUS[s.shown].label])];
     download(`${fileName()}.csv`, `\ufeff${lines.map(l => l.map(csvCell).join(',')).join('\r\n')}`, 'text/csv;charset=utf-8');
@@ -93,12 +101,21 @@ export async function reportsPage({ el, alive }) {
       const doc = new window.jspdf.jsPDF();
       const ascii = t => String(t).replace(/[–—]/g, '-').replace(/·/g, '|'); // built-in PDF fonts are Latin-1
       doc.setFontSize(15).text(ascii(`VisionAuth - ${report.title}`), 14, 18);
-      doc.setFontSize(9).setTextColor(180, 30, 30).text(DISCLAIMER + (isDemo ? ' DEMO DATA.' : ''), 14, 25);
+      doc.setFontSize(9).setTextColor(180, 30, 30).text(MARK + DISCLAIMER, 14, 25);
       doc.setTextColor(30, 41, 59).setFontSize(10);
       const info = [['Institution', window.VISIONAUTH_CONFIG.institution], ...details(), ['Period', report.period], ['Generated', report.generated],
         ['Summary', `${report.total.attended}/${report.total.conducted} attended (${formatPercent(report.total.percent)})`]];
       doc.autoTable({ startY: 30, body: info.map(r => r.map(ascii)), theme: 'plain', styles: { fontSize: 9, cellPadding: 1 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 30 } } });
-      doc.autoTable({ startY: doc.lastAutoTable.finalY + 5, head: [HEAD], body: report.rows.map(r => r.map(c => ascii(c === '—' ? '-' : c))), styles: { fontSize: 8 }, headStyles: { fillColor: [79, 70, 229] } });
+      doc.autoTable({ startY: doc.lastAutoTable.finalY + 5, head: [HEAD], body: report.rows.map(r => r.map(c => ascii(c === '—' ? '-' : c))), styles: { fontSize: 8 }, headStyles: { fillColor: [91, 33, 182] } });
+      const stampText = watermarkText();
+      for (let page = 1; page <= doc.getNumberOfPages(); page++) {
+        doc.setPage(page);
+        doc.saveGraphicsState();
+        doc.setGState(new doc.GState({ opacity: 0.13 }));
+        doc.setFontSize(26).setTextColor(91, 33, 182);
+        [95, 180, 265].forEach(y => doc.text(stampText, 38, y, { angle: 30 }));
+        doc.restoreGraphicsState();
+      }
       doc.save(`${fileName()}.pdf`);
       toast('PDF downloaded');
     } catch (e) { toast(e.message, 'error'); }

@@ -1,24 +1,24 @@
-/* Weekly timetable with a single-day view on small screens. */
+/* Weekly timetable laid out like the printed one: days down the side, periods across. */
 import { html, $ } from './utils.js';
 import { api } from './api.js';
 import { load } from './store.js';
-import { todayISO, weekStart, addDays, fmtDayMonth, fmtWeekday, fmtTime, fmtLong } from './calendar.js';
+import { PERIODS } from './periods.js';
+import { todayISO, weekStart, addDays, fmtDayMonth, fmtWeekday } from './calendar.js';
 import { icon, set, empty, pageHead, badge, skeleton } from './ui.js';
 
-const state = { week: null, day: null };
+const state = { week: null };
 
 export async function timetablePage({ el, alive }) {
   const catalog = await load('subjects');
   if (!alive()) return;
   const subject = id => catalog.items.find(s => s.id === id) || { name: id, code: '' };
   state.week ||= weekStart(todayISO());
-  state.day ||= todayISO();
   let token = 0;
 
   async function draw(focus) {
     const mine = ++token;
     const from = state.week, to = addDays(from, 6), today = todayISO(), now = new Date().toTimeString().slice(0, 5);
-    if (!$('.week', el)) set(el, skeleton());
+    if (!$('.tt', el)) set(el, skeleton());
     let res;
     try { res = await api.timetable(from, to); }
     catch (e) { if (mine === token && alive()) set(el, empty('wifi-off', 'Timetable unavailable', e.message, html`<button class="btn" id="tt-retry">Retry</button>`)), $('#tt-retry', el).onclick = () => draw(); return; }
@@ -27,21 +27,44 @@ export async function timetablePage({ el, alive }) {
     const all = [...res.items].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     const next = all.find(s => !['cancelled', 'rescheduled'].includes(s.status) && (s.date > today || (s.date === today && s.end > now)));
     const days = Array.from({ length: 7 }, (_, i) => addDays(from, i)).filter((d, i) => i < 5 || all.some(s => s.date === d) || holidays.has(d));
-    if (!days.includes(state.day)) state.day = days.includes(today) ? today : days[0];
-
-    const card = s => {
+    const activities = res.activities || {};
+    const isBreak = p => p[2] !== undefined;
+    const slot = s => {
       const sub = subject(s.subjectId);
       const off = ['cancelled', 'rescheduled'].includes(s.status);
-      return html`<article class="slot ${off ? 'off' : ''} ${s === next ? 'next-slot' : ''}">
-        <span class="time">${fmtTime(s.start)} – ${fmtTime(s.end)}</span>
-        <h3>${sub.name}</h3>
-        <p class="small muted">${sub.code} · ${s.type}<br>${s.room} · ${s.faculty}</p>
-        ${s === next ? badge('info', 'Up next', 'arrow-right') : ''}
-        ${s.status === 'cancelled' ? badge('low', 'Cancelled', 'x-circle') : ''}
-        ${s.status === 'rescheduled' ? badge('warn', 'Rescheduled', 'calendar-clock') : ''}
-        ${s.change === 'rescheduled' ? badge('warn', 'Rescheduled slot', 'calendar-clock') : ''}
-        ${s.change === 'additional' ? badge('info', 'Additional', 'plus-circle') : ''}
-        ${s.note ? html`<p class="small muted">${s.note}</p>` : ''}</article>`;
+      return html`<div class="lesson ${off ? 'off' : ''} ${s === next ? 'next-lesson' : ''}" title="${sub.name}">
+        <strong>${sub.shortName || sub.name}</strong>${s.faculty ? html`<span>(${s.faculty})</span>` : ''}<span>${s.room}</span>
+        ${s.status === 'cancelled' ? badge('low', 'Cancelled') : ''}${s.status === 'rescheduled' ? badge('warn', 'Moved') : ''}
+        ${s.change === 'additional' ? badge('info', 'Extra') : ''}</div>`;
+    };
+    const row = (d, index) => {
+      const list = all.filter(s => s.date === d);
+      const holiday = holidays.get(d);
+      const extras = holiday ? [] : (activities[new Date(`${d}T00:00`).getDay()] || []).map(([title, start, end]) => ({ title, start, end }));
+      const items = [...list, ...extras];
+      const out = [];
+      let named = false;
+      for (let i = 0; i < PERIODS.length;) {
+        const p = PERIODS[i];
+        if (isBreak(p)) {
+          if (index === 0) out.push(html`<td class="tt-break" rowspan="${days.length}"><span>${p[2]}</span></td>`);
+          i++;
+          continue;
+        }
+        if (holiday && !list.length) { // one holiday cell for each stretch between breaks
+          let span = 1;
+          while (PERIODS[i + span] && !isBreak(PERIODS[i + span])) span++;
+          out.push(html`<td class="tt-empty" colspan="${span}">${named ? '' : holiday}</td>`);
+          named = true; i += span;
+          continue;
+        }
+        const here = items.filter(s => s.start >= p[0] && s.start < p[1]);
+        let span = 1;
+        while (PERIODS[i + span] && !isBreak(PERIODS[i + span]) && here.some(s => s.end > PERIODS[i + span][0])) span++;
+        out.push(html`<td colspan="${span}">${here.map(s => s.title ? html`<div class="lesson"><strong>${s.title}</strong></div>` : slot(s))}</td>`);
+        i += span;
+      }
+      return out;
     };
 
     set(el, html`
@@ -49,16 +72,12 @@ export async function timetablePage({ el, alive }) {
         <button class="icon-btn bordered" data-week="-7" aria-label="Previous week">${icon('chevron-left')}</button>
         <button class="btn" data-week="0">This week</button>
         <button class="icon-btn bordered" data-week="7" aria-label="Next week">${icon('chevron-right')}</button>`)}
-      <div class="day-tabs" role="group" aria-label="Choose day">${days.map(d => html`<button data-day="${d}" aria-pressed="${String(d === state.day)}" class="${d === today ? 'is-today' : ''}"><span>${fmtWeekday(d)}</span><b>${Number(d.slice(8))}</b></button>`)}</div>
-      ${!all.length && !holidays.size ? empty('calendar-off', 'No timetable published', 'There is no schedule available for this week.') : html`
-      <div class="week">${days.map(d => {
-        const list = all.filter(s => s.date === d);
-        return html`<section class="day-col ${d === today ? 'is-today' : ''} ${d === state.day ? 'selected' : ''}" aria-label="${fmtLong(d)}">
-          <header><strong>${fmtWeekday(d)}</strong><span>${fmtDayMonth(d)}</span>${d === today ? badge('info', 'Today') : ''}</header>
-          ${holidays.has(d) ? html`<p class="notice">${icon('party-popper')}${holidays.get(d)}</p>` : ''}
-          ${list.map(card)}
-          ${!list.length && !holidays.has(d) ? html`<p class="muted small">No sessions</p>` : ''}</section>`;
-      })}</div>`}`);
+      ${!all.length ? empty('calendar-off', 'No timetable published', 'There is no schedule available for this week.') : html`
+      <div class="tt-wrap" tabindex="0" role="region" aria-label="Weekly timetable"><table class="tt">
+        <colgroup><col class="c-day">${PERIODS.map(p => html`<col class="${p[2] === '' ? 'c-gap' : isBreak(p) ? 'c-break' : ''}">`)}</colgroup>
+        <thead><tr><th scope="col">Day / Time</th>${PERIODS.map(p => html`<th scope="col" class="${isBreak(p) ? 'narrow' : ''}">${p[2] === '' ? '' : html`${p[0]} to ${p[1]}`}</th>`)}</tr></thead>
+        <tbody>${days.map((d, i) => html`<tr class="${d === today ? 'is-today' : ''}">
+          <th scope="row" class="tt-day"><strong>${fmtWeekday(d)}</strong><span>${fmtDayMonth(d)}</span></th>${row(d, i)}</tr>`)}</tbody></table></div>`}`);
     if (focus) $(focus, el)?.focus();
   }
 
@@ -67,11 +86,8 @@ export async function timetablePage({ el, alive }) {
     if (w) {
       const n = Number(w.dataset.week);
       state.week = n ? addDays(state.week, n) : weekStart(todayISO());
-      state.day = n ? addDays(state.day, n) : todayISO();
       draw(`[data-week="${n}"]`);
     }
-    const d = e.target.closest('[data-day]');
-    if (d) { state.day = d.dataset.day; draw(`[data-day="${state.day}"]`); }
   });
   await draw();
 }

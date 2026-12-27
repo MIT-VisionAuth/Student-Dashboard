@@ -1,19 +1,19 @@
 /* Text colours are darkened/lightened from the brand hues to meet WCAG AA contrast. */
 :root {
   color-scheme: light;
-  --primary: #4F46E5; --primary-strong: #4338CA; --primary-soft: #EEF2FF; --on-primary: #fff; --link: #4338CA;
-  --bg: #F6F8FC; --card: #FFFFFF; --text: #1E293B; --text-2: #5B6B82; --border: #E2E8F0; --control: #8391A7;
+  --primary: #6D28D9; --primary-strong: #5B21B6; --primary-soft: #F3EEFF; --on-primary: #fff; --side-bg: #ECEEF2; --link: #5B21B6;
+  --bg: #F6F7F9; --card: #FFFFFF; --text: #22242C; --text-2: #5C606E; --border: #D6D8DF; --control: #80848F;
   --success: #16A34A; --warning: #D97706; --error: #DC2626;
   --ok-bg: #E7F6EC; --ok-fg: #126B33; --warn-bg: #FEF3E2; --warn-fg: #92500A; --bad-bg: #FDECEC; --bad-fg: #B01B1B;
-  --info-bg: #EEF2FF; --info-fg: #3730A3; --mute-bg: #EEF1F6; --mute-fg: #4B5A70;
+  --info-bg: #F3EEFF; --info-fg: #4C1D95; --mute-bg: #ECEDF1; --mute-fg: #4B4F5C;
   --shadow: 0 1px 2px rgb(15 23 42 / .06); --shadow-lg: 0 12px 32px rgb(15 23 42 / .18);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --primary: #6366F1; --primary-strong: #4F46E5; --primary-soft: #1E2246; --on-primary: #fff; --link: #A5B4FC;
-  --bg: #0B1020; --card: #131A2C; --text: #E6EAF2; --text-2: #9DABC3; --border: #26304A; --control: #5D6B8A;
+  --primary: #8B5CF6; --primary-strong: #7C3AED; --primary-soft: #2A2440; --on-primary: #fff; --side-bg: #17181D; --link: #C4B5FD;
+  --bg: #121317; --card: #1B1D23; --text: #ECEDF1; --text-2: #B0B3BE; --border: #343741; --control: #737785;
   --success: #34D399; --warning: #FBBF24; --error: #F87171;
   --ok-bg: #10321F; --ok-fg: #7EE2A8; --warn-bg: #3A2A0B; --warn-fg: #FCD27A; --bad-bg: #3D1719; --bad-fg: #FFAAAA;
-  --info-bg: #1E2350; --info-fg: #C0C8FF; --mute-bg: #1C2438; --mute-fg: #B3BFD4;
+  --info-bg: #2A2440; --info-fg: #D6CBFF; --mute-bg: #262830; --mute-fg: #C4C7D0;
   --shadow: 0 1px 2px rgb(0 0 0 / .4); --shadow-lg: 0 12px 32px rgb(0 0 0 / .55);
 }
