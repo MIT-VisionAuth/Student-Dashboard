@@ -52,8 +52,10 @@ export async function isRegistered() {
   return check(await sb.from('student_photos').select('angle_no').eq('prn', prn), 'Reading student_photos').length >= 8;
 }
 
-const COLUMNS = { dob: 'date_of_birth', secondaryEmail: 'secondary_email', fatherName: 'father_name',
-  fatherMobile: 'father_mobile_no', motherName: 'mother_name', motherMobile: 'mother_mobile_no' };
+const COLUMNS = {
+  dob: 'date_of_birth', secondaryEmail: 'secondary_email', fatherName: 'father_name',
+  fatherMobile: 'father_mobile_no', motherName: 'mother_name', motherMobile: 'mother_mobile_no'
+};
 
 async function updateMe(patch) {
   const s = await student();
@@ -91,7 +93,7 @@ const live = {
 };
 
 /* config.js decides: fictional data for everything, or the real backend. */
-export const api = cfg.demoMode ? { ...sample, logout: cfg.requireSignIn ? live.logout : async () => {} } : live;
+export const api = cfg.demoMode ? { ...sample, logout: cfg.requireSignIn ? live.logout : async () => { } } : live;
 
 /** Always uses the real signed-in account, also while the sections show demo data. */
 api.requestPasswordLink = async (prn, mobile) => {
