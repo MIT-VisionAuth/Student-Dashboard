@@ -6,7 +6,7 @@ window.VISIONAUTH_CONFIG = Object.freeze({
   loginUrl: '../Signup-in-Page/',
   facultyDashboardUrl: '../Faculty-Dasboard/',
   datasetCaptureUrl: '../Registration-Portal/',
-  demoMode: true, // show fictional data
+  demoMode: false, // show fictional data
   requireSignIn: true, // only verified, registered students may enter, even in demo mode
   institution: 'MIT Academy of Engineering, Alandi, Pune',
   appVersion: '1.0.0'
